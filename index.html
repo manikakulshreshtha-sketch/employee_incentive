@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Cars24 · CJ Incentive Panel</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { colors: { brand: '#f97316' } } }
+  }
+</script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 2px; }
+  input[type=number]::-webkit-inner-spin-button { opacity: 1; }
+</style>
+</head>
+<body class="bg-gray-50">
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useMemo } = React;
+
+/* ─── DATA ─────────────────────────────────────────────────────────── */
+const ROLES = [
+  { id:'central_manager', label:'Central Manager', icon:'🏢' },
+  { id:'cjm',             label:'CJM',             icon:'👔' },
+  { id:'cj',              label:'CJ',              icon:'🔍' },
+  { id:'leadership',      label:'Leadership',       icon:'👑' },
+];
+
+const CJMS = [
+  { emp_code:'CJM001', name:'Vikram Singh',  city:'Pune'     },
+  { emp_code:'CJM002', name:'Anita Sharma',  city:'Mumbai'   },
+  { emp_code:'CJM003', name:'Rajan Mehta',   city:'Delhi'    },
+  { emp_code:'CJM004', name:'Priya Verma',   city:'Bangalore'},
+];
+
+const INIT_CJS = [
+  { emp_code:'CJ001', name:'Rahul Kumar',  city:'Pune',      vertical:'A2I', cjm_code:'CJM001', cjm_name:'Vikram Singh', city_type:'Non-T7' },
+  { emp_code:'CJ002', name:'Amit Patel',   city:'Pune',      vertical:'A2I', cjm_code:'CJM001', cjm_name:'Vikram Singh', city_type:'Non-T7' },
+  { emp_code:'CJ003', name:'Suresh Yadav', city:'Mumbai',    vertical:'B2B', cjm_code:'CJM002', cjm_name:'Anita Sharma', city_type:'T7'     },
+  { emp_code:'CJ004', name:'Deepak Gupta', city:'Mumbai',    vertical:'B2B', cjm_code:'CJM002', cjm_name:'Anita Sharma', city_type:'T7'     },
+  { emp_code:'CJ005', name:'Kiran Nair',   city:'Delhi',     vertical:'A2I', cjm_code:'CJM003', cjm_name:'Rajan Mehta',  city_type:'T7'     },
+  { emp_code:'CJ006', name:'Pooja Singh',  city:'Delhi',     vertical:'A2I', cjm_code:'CJM003', cjm_name:'Rajan Mehta',  city_type:'T7'     },
+  { emp_code:'CJ007', name:'Mohit Sharma', city:'Bangalore', vertical:'B2B', cjm_code:'CJM004', cjm_name:'Priya Verma',  city_type:'T7'     },
+];
+
+const KPI_MASTER = {
+  B2B: [
+    { code:'IM_COUNT',       name:'Inspection Miss Count', type:'PENALTY',  unit:'count',   desc:'im_flag=1 in DB. 1 IM→₹1500 | 2+ IMs→₹3000 flat cap' },
+    { code:'SI_COUNT',       name:'SI Count',              type:'REGULAR',  unit:'count',   desc:'Successful Inspections completed' },
+    { code:'INSPECTIONS_DAY',name:'Inspections / Day',     type:'REGULAR',  unit:'count',   desc:'Daily average — drives Travel Allowance slab' },
+  ],
+  A2I: [
+    { code:'DAILY_INSP',   name:'Daily Inspections',   type:'GATEWAY', unit:'count', desc:'Must hit 90% target; linear gate 30→100%' },
+    { code:'CHR_ATTACH',   name:'CHR Attach Rate',      type:'GATEWAY', unit:'%',     desc:'Must hit 50% attach; linear gate 30→100%' },
+    { code:'CHR_VALUE',    name:'CHR Value',             type:'REGULAR', unit:'₹',     desc:'₹ value of CHR per inspection' },
+    { code:'T7_COUNT',     name:'T7 Inspections',        type:'REGULAR', unit:'count', desc:'Done in T7 cities' },
+    { code:'NON_T7_COUNT', name:'Non-T7 Inspections',    type:'REGULAR', unit:'count', desc:'Done in Non-T7 cities' },
+    { code:'NIGHT_INSP',   name:'Night Inspections',     type:'BONUS',   unit:'count', desc:'After 6PM → ₹100/insp' },
+    { code:'RATINGS_5',    name:'5-Star Ratings',         type:'BONUS',   unit:'count', desc:'₹50/insp' },
+    { code:'RATINGS_1',    name:'1-Star Ratings',         type:'PENALTY', unit:'count', desc:'₹500 penalty each' },
+    { code:'TIPS',         name:'Tips',                   type:'BONUS',   unit:'₹',     desc:'Pass-through to CJ' },
+    { code:'DISTANCE',     name:'Distance (km)',           type:'REGULAR', unit:'km',    desc:'TA = dist × ₹8, cap ₹8000/month' },
+  ]
+};
+
+const INIT_TARGETS = {
+  CJ001:{ DAILY_INSP:6,  CHR_ATTACH:60, CHR_VALUE:500, T7_COUNT:4, NON_T7_COUNT:3, NIGHT_INSP:5, RATINGS_5:10, DISTANCE:300 },
+  CJ002:{ DAILY_INSP:5,  CHR_ATTACH:55, CHR_VALUE:450, T7_COUNT:3, NON_T7_COUNT:4, NIGHT_INSP:4, RATINGS_5:8,  DISTANCE:250 },
+  CJ003:{ IM_COUNT:0,    SI_COUNT:20,   INSPECTIONS_DAY:5 },
+  CJ004:{ IM_COUNT:0,    SI_COUNT:18,   INSPECTIONS_DAY:5 },
+  CJ005:{ DAILY_INSP:7,  CHR_ATTACH:65, CHR_VALUE:600, T7_COUNT:5, NON_T7_COUNT:3, NIGHT_INSP:6, RATINGS_5:12, DISTANCE:350 },
+  CJ006:{ DAILY_INSP:6,  CHR_ATTACH:58, CHR_VALUE:520, T7_COUNT:4, NON_T7_COUNT:3, NIGHT_INSP:5, RATINGS_5:9,  DISTANCE:280 },
+  CJ007:{ IM_COUNT:0,    SI_COUNT:22,   INSPECTIONS_DAY:6 },
+};
+
+const INIT_T7 = [
+  { id:1, city:'Mumbai',    is_t7:true  }, { id:2, city:'Delhi',     is_t7:true  },
+  { id:3, city:'Bangalore', is_t7:true  }, { id:4, city:'Hyderabad', is_t7:true  },
+  { id:5, city:'Pune',      is_t7:true  }, { id:6, city:'Chennai',   is_t7:true  },
+  { id:7, city:'Ahmedabad', is_t7:true  }, { id:8, city:'Lucknow',   is_t7:false },
+  { id:9, city:'Jaipur',    is_t7:false }, { id:10,city:'Kolkata',   is_t7:false },
+];
+
+const INIT_BOOSTERS = [
+  { id:1, name:'May 10 Day Spot', vertical:'A2I', status:'completed',
+    start:'2026-05-10', end:'2026-05-10', eligible:'All CJs', stacks:true, qc:true,
+    rules:[
+      { id:1, name:'Day Bonus – 5 insp',  window:'9AM–6PM',  trigger:'inspections ≥ 5', payout_type:'flat',     value:500  },
+      { id:2, name:'Day Bonus – 6 insp',  window:'9AM–6PM',  trigger:'inspections ≥ 6', payout_type:'flat',     value:750  },
+      { id:3, name:'Night Bonus',          window:'6PM–9PM',  trigger:'≥4 day + night opt-in (no OAD/CAD)', payout_type:'per_unit', value:200 },
+      { id:4, name:'Week-Off Bonus',       window:'All day',  trigger:'Works on WO day', payout_type:'per_unit', value:200  },
+    ], total_paid:42500, participated:18 },
+  { id:2, name:'June Weekend Push', vertical:'B2B', status:'draft',
+    start:'2026-06-14', end:'2026-06-15', eligible:'All B2B CJs', stacks:true, qc:true,
+    rules:[{ id:1, name:'Weekend SI Bonus', window:'All day', trigger:'SI ≥ 3 on weekend', payout_type:'flat', value:300 }],
+    total_paid:0, participated:0 },
+];
+
+const INIT_DISPUTES = [
+  { id:1, cj:'CJ001', cj_name:'Rahul Kumar',  kpi:'CHR Attach Rate', month:'May 2026',
+    issue:'System shows 58% but my records show 63%. 3 CHR inspections not reflected.',
+    status:'pending_cjm', raised:'2026-06-02' },
+  { id:2, cj:'CJ003', cj_name:'Suresh Yadav', kpi:'SI Count', month:'May 2026',
+    issue:'2 SIs marked as IM incorrectly. Both were valid inspections.',
+    status:'pending_central', raised:'2026-06-03' },
+  { id:3, cj:'CJ005', cj_name:'Kiran Nair',   kpi:'Night Inspections', month:'May 2026',
+    issue:'Night bonus not applied for 10th May booster campaign.',
+    status:'resolved', raised:'2026-06-04', resolution:'Booster system error confirmed. ₹400 added.' },
+];
+
+const PAYOUTS = [
+  { emp_code:'CJ001', name:'Rahul Kumar',  vertical:'A2I', base:4794, booster:1150, penalty:0,    final:5944, status:'pending',  flag:'' },
+  { emp_code:'CJ002', name:'Amit Patel',   vertical:'A2I', base:3600, booster:0,    penalty:0,    final:3600, status:'pending',  flag:'' },
+  { emp_code:'CJ003', name:'Suresh Yadav', vertical:'B2B', base:6200, booster:0,    penalty:1500, final:4700, status:'flagged',  flag:'IM penalty — verify count' },
+  { emp_code:'CJ004', name:'Deepak Gupta', vertical:'B2B', base:4800, booster:0,    penalty:0,    final:4800, status:'pending',  flag:'' },
+  { emp_code:'CJ005', name:'Kiran Nair',   vertical:'A2I', base:7100, booster:500,  penalty:0,    final:7600, status:'pending',  flag:'' },
+  { emp_code:'CJ006', name:'Pooja Singh',  vertical:'A2I', base:5200, booster:0,    penalty:0,    final:5200, status:'pending',  flag:'' },
+  { emp_code:'CJ007', name:'Mohit Sharma', vertical:'B2B', base:5500, booster:0,    penalty:0,    final:5500, status:'pending',  flag:'' },
+];
+
+/* ─── HELPERS ───────────────────────────────────────────────────────── */
+const typeBg = { GATEWAY:'bg-blue-100 text-blue-700', REGULAR:'bg-green-100 text-green-700', BONUS:'bg-purple-100 text-purple-700', PENALTY:'bg-red-100 text-red-700' };
+const vBadge = { B2B:'bg-blue-100 text-blue-700', A2I:'bg-purple-100 text-purple-700' };
+const Pill = ({ cls, children }) => <span className={`px-2 py-0.5 rounded text-xs font-semibold ${cls}`}>{children}</span>;
+const Badge = ({ type }) => <Pill cls={typeBg[type]}>{type}</Pill>;
+const VBadge = ({ v }) => <Pill cls={vBadge[v]}>{v}</Pill>;
+
+/* ─── NAV CONFIG ─────────────────────────────────────────────────────── */
+const NAV = {
+  central_manager:[
+    { id:'dashboard', label:'Dashboard',       icon:'📊' },
+    { id:'manpower',  label:'Manpower Tagging',icon:'🏷️' },
+    { id:'t7config',  label:'T7 City Config',  icon:'🏙️' },
+    { id:'kpi_policy',label:'KPI Policy',      icon:'⚙️' },
+    { id:'targets',   label:'Target Setting',  icon:'🎯' },
+    { id:'boosters',  label:'Booster Programs',icon:'⚡' },
+    { id:'verify',    label:'Verification',    icon:'✅' },
+    { id:'disputes',  label:'Disputes',        icon:'⚠️' },
+    { id:'payroll',   label:'Payroll Export',  icon:'💰' },
+  ],
+  cjm:[
+    { id:'dashboard', label:'My Team',   icon:'👥' },
+    { id:'disputes',  label:'Disputes',  icon:'⚠️' },
+  ],
+  cj:[
+    { id:'cj_dash',  label:'My Dashboard', icon:'📊' },
+    { id:'disputes', label:'Raise Dispute',icon:'⚠️' },
+  ],
+  leadership:[
+    { id:'dashboard', label:'National Overview', icon:'🌐' },
+  ],
+};
+
+/* ─── VIEWS ─────────────────────────────────────────────────────────── */
+
+/* DASHBOARD */
+function Dashboard({ cjs }) {
+  const a2i = cjs.filter(c=>c.vertical==='A2I');
+  const b2b = cjs.filter(c=>c.vertical==='B2B');
+  const earned = { CJ001:5944, CJ002:3600, CJ003:4700, CJ004:4800, CJ005:7600, CJ006:5200, CJ007:5500 };
+  const proj   = { CJ001:9200, CJ002:6100, CJ003:8400, CJ004:7900, CJ005:11800,CJ006:8900, CJ007:9200 };
+  const gate   = { CJ001:'🟡 Partial', CJ002:'✅ Clear', CJ003:'✅ Clear', CJ004:'✅ Clear', CJ005:'✅ Clear', CJ006:'✅ Clear', CJ007:'✅ Clear' };
+
+  return (
+    <div className="space-y-6">
+      <div><h2 className="text-xl font-bold text-gray-800">National Overview</h2>
+        <p className="text-sm text-gray-500">May 2026 · Day 18 of 31</p></div>
+
+      <div className="grid grid-cols-4 gap-4">
+        {[['Total CJs', cjs.length, 'blue'],['Targets Locked','✅ Yes','green'],['Open Disputes','2','red'],['Active Boosters','1','orange']].map(([l,v,c])=>(
+          <div key={l} className={`rounded-xl border p-4 ${c==='blue'?'bg-blue-50 border-blue-200':c==='green'?'bg-green-50 border-green-200':c==='red'?'bg-red-50 border-red-200':'bg-orange-50 border-orange-200'}`}>
+            <div className="text-xs text-gray-500 mb-1">{l}</div>
+            <div className={`text-2xl font-bold ${c==='blue'?'text-blue-700':c==='green'?'text-green-700':c==='red'?'text-red-700':'text-orange-700'}`}>{v}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        {[['B2B','blue',b2b,'17.3 avg SI','₹48,200'],['A2I','purple',a2i,'5.4 insp/day','₹1,12,400']].map(([v,c,list,kpi,pool])=>(
+          <div key={v} className="bg-white rounded-xl border border-gray-200 p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <Pill cls={`bg-${c}-100 text-${c}-700`}>{v}</Pill>
+              <span className="text-sm font-medium text-gray-700">Vertical Summary</span>
+            </div>
+            {[['Active CJs',list.length],['Key KPI',kpi],['Est. Payout Pool',pool]].map(([l,val])=>(
+              <div key={l} className="flex justify-between text-sm py-1 border-b border-gray-50 last:border-0">
+                <span className="text-gray-500">{l}</span><span className="font-semibold text-gray-800">{val}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200">
+        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+          <h3 className="font-semibold text-gray-800">All CJs — Live Status</h3>
+          <span className="text-xs text-gray-400">Auto-refreshed</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="bg-gray-50 border-b border-gray-100">
+              {['CJ','CJM','City','Vertical','City Type','Gate','Earned ₹','Projected ₹'].map(h=>(
+                <th key={h} className="px-4 py-2.5 text-left text-xs font-semibold text-gray-500">{h}</th>
+              ))}</tr></thead>
+            <tbody className="divide-y divide-gray-50">
+              {cjs.map(cj=>(
+                <tr key={cj.emp_code} className="hover:bg-gray-50">
+                  <td className="px-4 py-3"><div className="font-medium text-gray-800">{cj.name}</div><div className="text-xs text-gray-400">{cj.emp_code}</div></td>
+                  <td className="px-4 py-3 text-gray-600 text-sm">{cj.cjm_name}</td>
+                  <td className="px-4 py-3 text-gray-600 text-sm">{cj.city}</td>
+                  <td className="px-4 py-3"><VBadge v={cj.vertical}/></td>
+                  <td className="px-4 py-3"><Pill cls={cj.city_type==='T7'?'bg-green-100 text-green-700':'bg-gray-100 text-gray-500'}>{cj.city_type}</Pill></td>
+                  <td className="px-4 py-3 text-sm font-medium">{gate[cj.emp_code]}</td>
+                  <td className="px-4 py-3 font-semibold text-gray-800">₹{(earned[cj.emp_code]||0).toLocaleString()}</td>
+                  <td className="px-4 py-3 font-semibold text-orange-500">₹{(proj[cj.emp_code]||0).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* TARGET SETTING */
+function TargetSetting({ cjs }) {
+  const [vertical, setVertical] = useState('A2I');
+  const [month, setMonth] = useState('2026-06');
+  const [targets, setTargets] = useState(INIT_TARGETS);
+  const [locked, setLocked] = useState(false);
+  const [toast, setToast] = useState('');
+
+  const kpis = KPI_MASTER[vertical] || [];
+  const list = cjs.filter(c=>c.vertical===vertical);
+
+  const showToast = msg => { setToast(msg); setTimeout(()=>setToast(''),2500); };
+
+  return (
+    <div className="space-y-6">
+      {toast && <div className="fixed top-4 right-4 bg-green-600 text-white px-5 py-3 rounded-xl shadow-lg z-50 text-sm font-medium">{toast}</div>}
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-xl font-bold text-gray-800">Target Setting</h2>
+          <p className="text-sm text-gray-500">Enter monthly targets per CJ. Locks on 5th of month.</p></div>
+        <div className="flex gap-2">
+          {!locked ? <>
+            <button onClick={()=>showToast('✅ Draft saved!')} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50">Save Draft</button>
+            <button onClick={()=>{setLocked(true);showToast('🔒 Targets locked! CJs notified via email.');}} className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">🔒 Lock & Notify CJs</button>
+          </> : <span className="flex items-center gap-2 px-4 py-2 bg-green-50 border border-green-200 text-green-700 rounded-lg text-sm font-medium">🔒 Locked — CJs notified</span>}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 p-4">
+        <div className="flex gap-6 items-end">
+          <div>
+            <div className="text-xs font-semibold text-gray-500 mb-2">VERTICAL</div>
+            <div className="flex gap-2">
+              {['B2B','A2I'].map(v=>(
+                <button key={v} onClick={()=>!locked&&setVertical(v)} disabled={locked}
+                  className={`px-5 py-2 rounded-lg text-sm font-medium border transition-colors ${vertical===v?(v==='B2B'?'bg-blue-500 text-white border-blue-500':'bg-purple-500 text-white border-purple-500'):'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'}`}>{v}</button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-gray-500 mb-2">MONTH</div>
+            <input type="month" value={month} disabled={locked} onChange={e=>setMonth(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300"/>
+          </div>
+          <div className="ml-auto text-right"><div className="text-xs text-gray-400">CJs in vertical</div><div className="text-2xl font-bold text-gray-800">{list.length}</div></div>
+        </div>
+      </div>
+
+      <div className="flex gap-3 flex-wrap text-xs">
+        {[['GATEWAY','Entry qualifier'],['REGULAR','Earns payout'],['BONUS','Additional earnings'],['PENALTY','Deducts from payout']].map(([t,d])=>(
+          <span key={t} className="flex items-center gap-1.5"><Badge type={t}/><span className="text-gray-500">{d}</span></span>
+        ))}
+      </div>
+
+      {locked && <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-800">🔒 Targets are locked. Contact Central team to unlock.</div>}
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="bg-gray-50 border-b border-gray-200">
+            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 min-w-[160px]">CJ</th>
+            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500">City</th>
+            {kpis.map(k=>(
+              <th key={k.code} className="px-3 py-3 text-left min-w-[120px]">
+                <div className="text-xs font-semibold text-gray-700 mb-1">{k.name}</div>
+                <Badge type={k.type}/>
+              </th>
+            ))}
+          </tr></thead>
+          <tbody className="divide-y divide-gray-50">
+            {list.map(cj=>(
+              <tr key={cj.emp_code} className="hover:bg-gray-50">
+                <td className="px-4 py-3">
+                  <div className="font-medium text-gray-800">{cj.name}</div>
+                  <div className="text-xs text-gray-400">{cj.emp_code} · {cj.cjm_name}</div>
+                </td>
+                <td className="px-4 py-3 text-gray-600 text-sm">
+                  {cj.city} <Pill cls={cj.city_type==='T7'?'bg-green-100 text-green-700':'bg-gray-100 text-gray-500'}>{cj.city_type}</Pill>
+                </td>
+                {kpis.map(k=>(
+                  <td key={k.code} className="px-3 py-3">
+                    {k.type==='PENALTY'
+                      ? <span className="text-xs text-gray-400 italic">Auto</span>
+                      : <input type="number" min="0" disabled={locked}
+                          value={targets[cj.emp_code]?.[k.code] ?? ''}
+                          onChange={e=>setTargets(p=>({...p,[cj.emp_code]:{...p[cj.emp_code],[k.code]:e.target.value===''?'':Number(e.target.value)}}))}
+                          className={`w-20 border rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-orange-300 ${locked?'bg-gray-50 border-gray-100 text-gray-400 cursor-not-allowed':'border-gray-300'}`}
+                          placeholder="—"/>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="bg-gray-50 rounded-xl border border-gray-200 p-4">
+        <div className="text-xs font-semibold text-gray-500 mb-2">KPI REFERENCE</div>
+        <div className="grid grid-cols-2 gap-2">
+          {kpis.map(k=>(
+            <div key={k.code} className="flex gap-2 text-xs">
+              <span className={`shrink-0 px-1.5 py-0.5 rounded font-mono font-medium ${typeBg[k.type]}`}>{k.code}</span>
+              <span className="text-gray-500">{k.desc}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* KPI POLICY */
+function KPIPolicy() {
+  const [vertical, setVertical] = useState('A2I');
+  const [month, setMonth] = useState('2026-06');
+  const [policy, setPolicy] = useState(()=>{
+    const p={};
+    Object.entries(KPI_MASTER).forEach(([v,kpis])=>{ p[v]=kpis.map(k=>({...k,active:true})); });
+    return p;
+  });
+  const [toast, setToast] = useState(false);
+
+  const kpis = policy[vertical]||[];
+  const toggleKpi = code => setPolicy(p=>({...p,[vertical]:p[vertical].map(k=>k.code===code?{...k,active:!k.active}:k)}));
+  const changeType = (code,type) => setPolicy(p=>({...p,[vertical]:p[vertical].map(k=>k.code===code?{...k,type}:k)}));
+
+  return (
+    <div className="space-y-6">
+      {toast && <div className="fixed top-4 right-4 bg-green-600 text-white px-5 py-3 rounded-xl shadow-lg z-50 text-sm font-medium">✅ Policy saved!</div>}
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-xl font-bold text-gray-800">KPI Policy Configuration</h2>
+          <p className="text-sm text-gray-500">Select KPIs and configure payout rules per vertical and month.</p></div>
+        <button onClick={()=>{setToast(true);setTimeout(()=>setToast(false),2000);}} className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">Save Policy</button>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 p-4 flex gap-6 items-end">
+        <div>
+          <div className="text-xs font-semibold text-gray-500 mb-2">VERTICAL</div>
+          <div className="flex gap-2">
+            {['B2B','A2I'].map(v=>(
+              <button key={v} onClick={()=>setVertical(v)}
+                className={`px-5 py-2 rounded-lg text-sm font-medium border transition-colors ${vertical===v?(v==='B2B'?'bg-blue-500 text-white border-blue-500':'bg-purple-500 text-white border-purple-500'):'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'}`}>{v}</button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs font-semibold text-gray-500 mb-2">EFFECTIVE MONTH</div>
+          <input type="month" value={month} onChange={e=>setMonth(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none"/>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {kpis.map(k=>(
+          <div key={k.code} className={`bg-white rounded-xl border p-4 transition-opacity ${k.active?'border-gray-200':'border-gray-100 opacity-50'}`}>
+            <div className="flex items-start gap-4">
+              <button onClick={()=>toggleKpi(k.code)}
+                className={`mt-1 w-10 h-6 rounded-full transition-colors shrink-0 relative ${k.active?'bg-orange-500':'bg-gray-300'}`}>
+                <span className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${k.active?'translate-x-5':'translate-x-1'}`}/>
+              </button>
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className="font-semibold text-gray-800">{k.name}</span>
+                  <span className="text-xs text-gray-400 font-mono">({k.code})</span>
+                  <span className="text-xs text-gray-400">· {k.unit}</span>
+                </div>
+                <p className="text-xs text-gray-500">{k.desc}</p>
+              </div>
+              <div className="shrink-0">
+                <div className="text-xs text-gray-400 mb-1">KPI Type</div>
+                <div className="flex gap-1">
+                  {['GATEWAY','REGULAR','BONUS','PENALTY'].map(t=>(
+                    <button key={t} onClick={()=>changeType(k.code,t)} disabled={!k.active}
+                      className={`px-2 py-1 rounded text-xs font-medium transition-colors ${k.type===t?typeBg[t]:'bg-gray-100 text-gray-400 hover:bg-gray-200'}`}>{t}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {vertical==='B2B' && (
+        <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+          <div><h3 className="font-semibold text-gray-800">IM Penalty Rules — B2B</h3>
+            <p className="text-xs text-gray-400 mt-0.5">Source: <code className="bg-gray-100 px-1 rounded">im_flag = 1</code> in DB</p></div>
+          <div className="grid grid-cols-2 gap-4">
+            {[['1 IM in month','Flat penalty:',1500],['2+ IMs in month','Flat cap:',3000]].map(([title,label,def])=>(
+              <div key={title} className="bg-red-50 rounded-xl border border-red-100 p-4">
+                <div className="text-xs font-semibold text-red-600 mb-2">{title}</div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-gray-600">{label}</span>
+                  <span className="font-bold text-red-700">₹{def.toLocaleString()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-700">
+            ⚠️ If IM causes RFC (customer refund): CJ additionally bears <strong>RFC × 30%</strong>
+          </div>
+          <div>
+            <h4 className="text-sm font-semibold text-gray-700 mb-3">Travel Allowance Slabs</h4>
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-gray-100"><th className="pb-2 text-left text-xs font-semibold text-gray-500">Inspections/Day</th><th className="pb-2 text-left text-xs font-semibold text-gray-500">TA Rate</th></tr></thead>
+              <tbody className="divide-y divide-gray-50">
+                {[['≤3 /day','₹0 (no TA)'],['4 /day','₹40/insp'],['5 /day','₹60/insp'],['6–7/day','₹70/insp'],['≥8 /day','₹80/insp']].map(([r,v])=>(
+                  <tr key={r}><td className="py-2 text-gray-700 font-medium">{r}</td><td className="py-2 font-semibold text-green-700">{v}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {vertical==='A2I' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-gray-200 p-5">
+            <h3 className="font-semibold text-gray-800 mb-1">Inspection Rate Slabs — A2I</h3>
+            <p className="text-xs text-gray-400 mb-4">Per-inspection payout based on daily count × city type</p>
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-gray-100">
+                {['Daily Count','T7 (₹/insp)','Non-T7 (₹/insp)','CHR Rate'].map(h=><th key={h} className="pb-2 text-left text-xs font-semibold text-gray-500">{h}</th>)}
+              </tr></thead>
+              <tbody className="divide-y divide-gray-50">
+                {[['4–5/day',20,30,'15%'],['6–8/day',75,100,'20%'],['8+/day',100,150,'25%']].map(([r,t,n,c])=>(
+                  <tr key={r}>
+                    <td className="py-3 font-medium text-gray-700">{r}</td>
+                    <td className="py-3"><input type="number" defaultValue={t} className="w-20 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center"/></td>
+                    <td className="py-3"><input type="number" defaultValue={n} className="w-20 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center"/></td>
+                    <td className="py-3"><input type="text" defaultValue={c} className="w-20 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center"/></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-5">
+            <h3 className="font-semibold text-gray-800 mb-4">Gateway Config — A2I (Linear Interpolation)</h3>
+            <div className="grid grid-cols-2 gap-4">
+              {[['Inspection Target Achievement','90%'],['CHR Attach Rate','50%']].map(([g,min])=>(
+                <div key={g} className="bg-blue-50 border border-blue-100 rounded-xl p-4">
+                  <div className="text-xs font-semibold text-blue-700 mb-3">{g}</div>
+                  {[['Floor (below = ₹0)','30'],['Minimum gate',min.replace('%','')],['Full incentive at','100']].map(([l,v])=>(
+                    <div key={l} className="flex items-center justify-between mb-2">
+                      <span className="text-xs text-gray-600">{l}</span>
+                      <div className="flex items-center gap-1">
+                        <input type="number" defaultValue={v} className="w-14 border border-blue-200 rounded px-2 py-1 text-xs text-center text-blue-700 font-bold"/>
+                        <span className="text-xs text-gray-400">%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 bg-blue-50 rounded-lg p-3 text-xs text-blue-700">
+              Formula: <code>multiplier = (ach% − 30) / 70</code> when 30% ≤ ach% &lt; 100%. Both gates must be satisfied simultaneously.
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* BOOSTER PROGRAMS */
+function BoosterPrograms() {
+  const [boosters, setBoosters] = useState(INIT_BOOSTERS);
+  const [showNew, setShowNew] = useState(false);
+  const [expanded, setExpanded] = useState(null);
+  const [draft, setDraft] = useState({ name:'', vertical:'A2I', start:'', end:'', eligible:'All CJs', stacks:true, qc:true,
+    rules:[{ id:1, name:'', window:'9AM–6PM', trigger:'', payout_type:'flat', value:'' }]});
+  const [toast, setToast] = useState('');
+
+  const showToast = msg => { setToast(msg); setTimeout(()=>setToast(''),2500); };
+  const addRule = () => setDraft(d=>({...d, rules:[...d.rules,{ id:d.rules.length+1, name:'', window:'9AM–6PM', trigger:'', payout_type:'flat', value:'' }]}));
+  const removeRule = id => setDraft(d=>({...d, rules:d.rules.filter(r=>r.id!==id)}));
+  const updateRule = (id,f,v) => setDraft(d=>({...d, rules:d.rules.map(r=>r.id===id?{...r,[f]:v}:r)}));
+
+  const publish = () => {
+    setBoosters(p=>[{...draft, id:p.length+1, status:'active', total_paid:0, participated:0}, ...p]);
+    setShowNew(false);
+    setDraft({ name:'', vertical:'A2I', start:'', end:'', eligible:'All CJs', stacks:true, qc:true,
+      rules:[{ id:1, name:'', window:'9AM–6PM', trigger:'', payout_type:'flat', value:'' }]});
+    showToast('⚡ Booster published! CJs notified.');
+  };
+
+  const statusCls = { draft:'bg-gray-100 text-gray-600', active:'bg-green-100 text-green-700', completed:'bg-blue-100 text-blue-600' };
+
+  return (
+    <div className="space-y-6">
+      {toast && <div className="fixed top-4 right-4 bg-orange-500 text-white px-5 py-3 rounded-xl shadow-lg z-50 text-sm font-medium">{toast}</div>}
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-xl font-bold text-gray-800">Booster Programs</h2>
+          <p className="text-sm text-gray-500">On-spot / mid-month contests. Stackable rules, QC-gated.</p></div>
+        <button onClick={()=>setShowNew(true)} className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">⚡ Create Booster</button>
+      </div>
+
+      {showNew && (
+        <div className="bg-white rounded-xl border-2 border-orange-200 p-6 space-y-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-gray-800 text-lg">⚡ New Booster Campaign</h3>
+            <button onClick={()=>setShowNew(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-4">
+            <div><div className="text-xs font-semibold text-gray-500 mb-1.5">CAMPAIGN NAME</div>
+              <input value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))} placeholder="e.g. June Weekend Push"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300"/></div>
+            <div><div className="text-xs font-semibold text-gray-500 mb-1.5">VERTICAL</div>
+              <div className="flex gap-2">
+                {['B2B','A2I','Both'].map(v=>(
+                  <button key={v} onClick={()=>setDraft(d=>({...d,vertical:v}))}
+                    className={`px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${draft.vertical===v?'bg-orange-500 text-white border-orange-500':'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>{v}</button>
+                ))}
+              </div>
+            </div>
+            <div><div className="text-xs font-semibold text-gray-500 mb-1.5">ELIGIBLE</div>
+              <select value={draft.eligible} onChange={e=>setDraft(d=>({...d,eligible:e.target.value}))}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <option>All CJs</option><option>T7 CJs only</option><option>Non-T7 CJs only</option><option>Specific cities</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            {[['START DATE','start'],['END DATE','end']].map(([l,f])=>(
+              <div key={f}><div className="text-xs font-semibold text-gray-500 mb-1.5">{l}</div>
+                <input type="date" value={draft[f]} onChange={e=>setDraft(d=>({...d,[f]:e.target.value}))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300"/></div>
+            ))}
+          </div>
+
+          <div className="flex gap-6">
+            {[['stacks','All rules stack (sab stack hota hai!)'],['qc','Only QC-approved inspections count']].map(([f,l])=>(
+              <label key={f} className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={draft[f]} onChange={e=>setDraft(d=>({...d,[f]:e.target.checked}))} className="w-4 h-4 accent-orange-500"/>
+                <span className="text-sm text-gray-700">{l}</span>
+              </label>
+            ))}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="font-semibold text-gray-700">Payout Rules</h4>
+              <button onClick={addRule} className="px-3 py-1.5 border border-orange-300 text-orange-600 rounded-lg text-xs font-medium hover:bg-orange-50">+ Add Rule</button>
+            </div>
+            <div className="space-y-3">
+              {draft.rules.map((rule,i)=>(
+                <div key={rule.id} className="border border-gray-200 rounded-xl p-4 bg-gray-50">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-xs font-bold text-orange-500">RULE {i+1}</span>
+                    {draft.rules.length>1 && <button onClick={()=>removeRule(rule.id)} className="text-gray-300 hover:text-red-400 text-xl">×</button>}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div><div className="text-xs text-gray-500 mb-1">Rule Name</div>
+                      <input value={rule.name} onChange={e=>updateRule(rule.id,'name',e.target.value)} placeholder="e.g. Day Bonus – 6 inspections"
+                        className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300"/></div>
+                    <div><div className="text-xs text-gray-500 mb-1">Time Window</div>
+                      <select value={rule.window} onChange={e=>updateRule(rule.id,'window',e.target.value)}
+                        className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none">
+                        {['All day','9AM–6PM','6PM–9PM','Week-off day'].map(w=><option key={w}>{w}</option>)}
+                      </select>
+                    </div>
+                    <div className="col-span-2"><div className="text-xs text-gray-500 mb-1">Trigger Condition</div>
+                      <input value={rule.trigger} onChange={e=>updateRule(rule.id,'trigger',e.target.value)}
+                        placeholder="e.g. inspections ≥ 6 in window  |  4+ day done + night opt-in  |  works on WO day"
+                        className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none"/></div>
+                    <div><div className="text-xs text-gray-500 mb-1">Payout Type</div>
+                      <select value={rule.payout_type} onChange={e=>updateRule(rule.id,'payout_type',e.target.value)}
+                        className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none">
+                        <option value="flat">Flat amount</option><option value="per_unit">Per inspection</option><option value="per_day">Per day</option>
+                      </select>
+                    </div>
+                    <div><div className="text-xs text-gray-500 mb-1">Payout Value (₹)</div>
+                      <input type="number" value={rule.value} onChange={e=>updateRule(rule.id,'value',e.target.value)} placeholder="500"
+                        className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none"/></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+            <button onClick={()=>setShowNew(false)} className="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
+            <button onClick={()=>showToast('Draft saved!')} className="px-4 py-2 border border-orange-300 text-orange-600 rounded-lg text-sm hover:bg-orange-50">Save Draft</button>
+            <button onClick={publish} className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">⚡ Publish & Notify CJs</button>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-4">
+        {boosters.map(b=>(
+          <div key={b.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <div className="px-5 py-4 flex items-center gap-4 cursor-pointer select-none" onClick={()=>setExpanded(expanded===b.id?null:b.id)}>
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-semibold text-gray-800">{b.name}</span>
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium capitalize ${statusCls[b.status]}`}>{b.status}</span>
+                  <VBadge v={b.vertical==='Both'?'A2I':b.vertical}/>
+                </div>
+                <div className="text-xs text-gray-400">{b.start} → {b.end} · {b.eligible} · {b.rules.length} rule{b.rules.length!==1?'s':''} · {b.stacks?'Stackable':'No stack'} · {b.qc?'QC-gated':''}</div>
+              </div>
+              <div className="text-right mr-2">
+                <div className="text-sm font-bold text-gray-800">₹{b.total_paid.toLocaleString()}</div>
+                <div className="text-xs text-gray-400">{b.participated} CJs</div>
+              </div>
+              <span className="text-gray-400 text-sm">{expanded===b.id?'▲':'▼'}</span>
+            </div>
+            {expanded===b.id && (
+              <div className="border-t border-gray-100 px-5 py-4 bg-gray-50">
+                <div className="text-xs font-bold text-gray-500 mb-3">RULES</div>
+                <div className="space-y-2">
+                  {b.rules.map(r=>(
+                    <div key={r.id} className="flex items-center gap-3 bg-white rounded-lg border border-gray-100 px-4 py-3">
+                      <span className="text-orange-500 font-bold text-sm shrink-0">R{r.id}</span>
+                      <div className="flex-1">
+                        <div className="font-medium text-sm text-gray-800">{r.name}</div>
+                        <div className="text-xs text-gray-500">{r.window} · {r.trigger}</div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-sm font-bold text-green-600">₹{r.value} {r.payout_type==='per_unit'?'/insp':r.payout_type==='flat'?'flat':'/day'}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {b.status==='draft' && (
+                  <div className="flex gap-2 mt-4">
+                    <button onClick={()=>{setBoosters(p=>p.map(x=>x.id===b.id?{...x,status:'active'}:x));showToast('⚡ Published!');}} className="px-3 py-1.5 bg-orange-500 text-white rounded-lg text-xs font-medium">⚡ Publish</button>
+                    <button className="px-3 py-1.5 border border-gray-300 text-gray-600 rounded-lg text-xs hover:bg-white">Edit</button>
+                  </div>
+                )}
+                {b.status==='active' && (
+                  <button onClick={()=>{setBoosters(p=>p.map(x=>x.id===b.id?{...x,status:'draft'}:x));}} className="mt-4 px-3 py-1.5 border border-yellow-300 text-yellow-700 rounded-lg text-xs">⏸ Pause</button>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* MANPOWER TAGGING */
+function ManpowerTagging() {
+  const [cjs, setCjs] = useState(INIT_CJS);
+  const [editing, setEditing] = useState(null);
+  const [locked, setLocked] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
+  const [search, setSearch] = useState('');
+  const [toast, setToast] = useState('');
+
+  const showToast = msg => { setToast(msg); setTimeout(()=>setToast(''),2500); };
+  const filtered = cjs.filter(c=>
+    c.name.toLowerCase().includes(search.toLowerCase())||
+    c.emp_code.toLowerCase().includes(search.toLowerCase())||
+    c.city.toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-6">
+      {toast && <div className="fixed top-4 right-4 bg-green-600 text-white px-5 py-3 rounded-xl shadow-lg z-50 text-sm font-medium">{toast}</div>}
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-xl font-bold text-gray-800">Manpower Tagging</h2>
+          <p className="text-sm text-gray-500">CJ → CJM (1:1). Changes allowed till 3rd of month, then snapshot locks.</p></div>
+        <div className="flex gap-2">
+          <button onClick={()=>setShowUpload(!showUpload)} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50">📤 Upload CSV Dump</button>
+          {!locked
+            ? <><button onClick={()=>showToast('✅ Changes saved!')} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50">Save Changes</button>
+               <button onClick={()=>{setLocked(true);showToast('🔒 Mapping locked for May 2026!');}} className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">🔒 Lock (3rd)</button></>
+            : <span className="flex items-center gap-2 px-4 py-2 bg-green-50 border border-green-200 text-green-700 rounded-lg text-sm">🔒 Locked for May 2026</span>
+          }
+        </div>
+      </div>
+
+      {showUpload && (
+        <div className="bg-white rounded-xl border-2 border-dashed border-orange-300 p-8 text-center">
+          <div className="text-5xl mb-3">📄</div>
+          <p className="font-semibold text-gray-700 mb-1">Upload one-time manpower dump</p>
+          <p className="text-xs text-gray-400 mb-2">CSV columns: emp_code · cj_name · cjm_emp_code · cjm_name · city · vertical · effective_from</p>
+          <div className="flex justify-center gap-3 mt-4">
+            <button onClick={()=>{setShowUpload(false);showToast('✅ CSV uploaded successfully!');}} className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">Choose CSV File</button>
+            <button className="px-4 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50">Download Template</button>
+          </div>
+        </div>
+      )}
+
+      {!locked && <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-800">⚠️ <strong>Mapping unlocked</strong> — changes can be made until <strong>3rd Jun 2026</strong>.</div>}
+
+      <div className="flex gap-3">
+        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search by name, code, or city…"
+          className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-300"/>
+        <select className="border border-gray-300 rounded-lg px-3 py-2 text-sm"><option>All verticals</option><option>B2B</option><option>A2I</option></select>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <table className="w-full text-sm">
+          <thead><tr className="bg-gray-50 border-b border-gray-200">
+            {['CJ','Code','City','Vertical','City Type','Tagged CJM','Action'].map(h=>(
+              <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500">{h}</th>
+            ))}</tr></thead>
+          <tbody className="divide-y divide-gray-50">
+            {filtered.map(cj=>(
+              <tr key={cj.emp_code} className="hover:bg-gray-50">
+                <td className="px-4 py-3 font-medium text-gray-800">{cj.name}</td>
+                <td className="px-4 py-3 text-gray-400 font-mono text-xs">{cj.emp_code}</td>
+                <td className="px-4 py-3 text-gray-600">{cj.city}</td>
+                <td className="px-4 py-3"><VBadge v={cj.vertical}/></td>
+                <td className="px-4 py-3"><Pill cls={cj.city_type==='T7'?'bg-green-100 text-green-700':'bg-gray-100 text-gray-500'}>{cj.city_type}</Pill></td>
+                <td className="px-4 py-3">
+                  {editing===cj.emp_code
+                    ? <select defaultValue={cj.cjm_code} onChange={e=>{const m=CJMS.find(x=>x.emp_code===e.target.value);if(m){setCjs(p=>p.map(c=>c.emp_code===cj.emp_code?{...c,cjm_code:m.emp_code,cjm_name:m.name}:c));setEditing(null);}}} className="border border-orange-300 rounded-lg px-2 py-1 text-sm focus:outline-none">
+                        {CJMS.map(m=><option key={m.emp_code} value={m.emp_code}>{m.name} ({m.city})</option>)}
+                      </select>
+                    : <div><div className="font-medium text-gray-800">{cj.cjm_name}</div><div className="text-xs text-gray-400 font-mono">{cj.cjm_code}</div></div>
+                  }
+                </td>
+                <td className="px-4 py-3">
+                  {!locked && (editing===cj.emp_code
+                    ? <button onClick={()=>setEditing(null)} className="text-xs text-gray-400 hover:text-gray-600">Cancel</button>
+                    : <button onClick={()=>setEditing(cj.emp_code)} className="text-xs text-orange-500 hover:text-orange-700 font-medium">Change CJM</button>
+                  )}
+                  {locked && <span className="text-xs text-gray-300">—</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* T7 CONFIG */
+function T7Config() {
+  const [cities, setCities] = useState(INIT_T7);
+  const [adding, setAdding] = useState(false);
+  const [newCity, setNewCity] = useState({ city:'', date:'' });
+  const [toast, setToast] = useState('');
+  const showToast = msg => { setToast(msg); setTimeout(()=>setToast(''),2500); };
+  const t7  = cities.filter(c=>c.is_t7);
+  const non = cities.filter(c=>!c.is_t7);
+  const toggle = id => setCities(p=>p.map(c=>c.id===id?{...c,is_t7:!c.is_t7}:c));
+
+  return (
+    <div className="space-y-6">
+      {toast && <div className="fixed top-4 right-4 bg-green-600 text-white px-5 py-3 rounded-xl shadow-lg z-50 text-sm font-medium">{toast}</div>}
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-xl font-bold text-gray-800">T7 City Configuration</h2>
+          <p className="text-sm text-gray-500">Top 7 cities. Drives inspection payout rates in A2I.</p></div>
+        <div className="flex gap-2">
+          <button onClick={()=>setAdding(true)} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50">+ Add City</button>
+          <button onClick={()=>showToast('✅ T7 config saved!')} className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">Save Changes</button>
+        </div>
+      </div>
+      <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-sm text-blue-700">ℹ️ Changes are versioned. Historical incentives already calculated are unaffected.</div>
+      {adding && (
+        <div className="bg-white rounded-xl border border-orange-200 p-4">
+          <h4 className="font-semibold text-gray-700 mb-3">Add City</h4>
+          <div className="flex gap-3 items-end">
+            <div><div className="text-xs font-semibold text-gray-500 mb-1">CITY</div>
+              <input value={newCity.city} onChange={e=>setNewCity(n=>({...n,city:e.target.value}))} placeholder="e.g. Chandigarh"
+                className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-44 focus:outline-none"/></div>
+            <div><div className="text-xs font-semibold text-gray-500 mb-1">EFFECTIVE FROM</div>
+              <input type="date" value={newCity.date} onChange={e=>setNewCity(n=>({...n,date:e.target.value}))}
+                className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none"/></div>
+            <button onClick={()=>{if(newCity.city){setCities(p=>[...p,{id:p.length+1,city:newCity.city,is_t7:true}]);setAdding(false);setNewCity({city:'',date:''});showToast('City added as T7!');} }} className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">Add as T7</button>
+            <button onClick={()=>setAdding(false)} className="px-4 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm">Cancel</button>
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-6">
+        {[['T7','Top 7 Cities',t7,'green',true],['Non-T7','Other Cities',non,'gray',false]].map(([label,title,list,c,isT7])=>(
+          <div key={label} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-2">
+              <Pill cls={isT7?'bg-green-100 text-green-700':'bg-gray-100 text-gray-600'}>{label}</Pill>
+              <span className="font-semibold text-gray-800">{title}</span>
+              <span className="ml-auto text-xs text-gray-400">{list.length} cities</span>
+            </div>
+            <div className="divide-y divide-gray-50">
+              {list.map(city=>(
+                <div key={city.id} className="px-5 py-3 flex items-center gap-3">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${isT7?'bg-green-500':'bg-gray-300'}`}/>
+                  <span className={`flex-1 font-medium ${isT7?'text-gray-800':'text-gray-600'}`}>{city.city}</span>
+                  <button onClick={()=>toggle(city.id)}
+                    className={`text-xs px-2 py-1 border rounded hover:${isT7?'bg-red-50 text-red-600 border-red-200':'bg-green-50 text-green-600 border-green-200'} border-gray-200 text-gray-500`}>
+                    {isT7?'→ Non-T7':'→ T7'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="bg-gray-50 rounded-xl border border-gray-200 p-4 text-xs text-gray-500 space-y-1">
+        <strong className="text-gray-700">Rate impact (A2I):</strong>
+        <div>4–5/day: T7 ₹20 | Non-T7 ₹30 | CHR 15%</div>
+        <div>6–8/day: T7 ₹75 | Non-T7 ₹100 | CHR 20%</div>
+        <div>8+/day:  T7 ₹100 | Non-T7 ₹150 | CHR 25%</div>
+      </div>
+    </div>
+  );
+}
+
+/* CJ DASHBOARD */
+function CJDashboard() {
+  const [showDispute, setShowDispute] = useState(false);
+  const [dKpi, setDKpi] = useState('');
+  const [dDesc, setDDesc] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  const kpiRows = [
+    { label:'Daily Inspections', target:6,   actual:5.2, unit:'/day',  ach:87,  type:'GATEWAY', earned:3640  },
+    { label:'CHR Attach Rate',   target:60,  actual:58,  unit:'%',     ach:97,  type:'GATEWAY', earned:null  },
+    { label:'CHR Value',         target:500, actual:480, unit:'₹/insp',ach:96,  type:'REGULAR', earned:1200  },
+    { label:'Night Inspections', target:5,   actual:8,   unit:'count', ach:160, type:'BONUS',   earned:800   },
+    { label:'5-Star Ratings',    target:10,  actual:12,  unit:'count', ach:120, type:'BONUS',   earned:600   },
+    { label:'Travel Allowance',  target:300, actual:260, unit:'km',    ach:87,  type:'REGULAR', earned:2080  },
+    { label:'1-Star Ratings',    target:0,   actual:2,   unit:'count', ach:null,type:'PENALTY', earned:-1000 },
+    { label:'Tips',              target:null,actual:350, unit:'₹',     ach:null,type:'BONUS',   earned:350   },
+  ];
+
+  const barW = ach => ach ? Math.min(ach,100)+'%' : '0%';
+  const achColor = ach => ach>=100?'bg-green-500':ach>=75?'bg-orange-400':'bg-red-400';
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div className="bg-white rounded-xl border border-gray-200 p-5">
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-xl font-bold text-gray-800">Rahul Kumar</h2>
+            <div className="flex flex-wrap gap-3 mt-1 text-sm text-gray-500">
+              <span>🏷️ CJ001</span><span>📍 Pune (Non-T7)</span>
+              <Pill cls="bg-purple-100 text-purple-700">A2I</Pill>
+              <span>👔 CJM: Vikram Singh</span>
+            </div>
+          </div>
+          <div className="text-right"><div className="text-xs text-gray-400">May 2026</div><div className="font-semibold text-gray-700">Day 18 of 31</div></div>
+        </div>
+      </div>
+
+      {/* Gateway */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5">
+        <h3 className="font-semibold text-gray-700 mb-3">🚦 Gateway Status</h3>
+        <div className="grid grid-cols-2 gap-4">
+          {[{label:'Inspection Target',need:'≥90%',actual:'87%',ok:false},{label:'CHR Attach Rate',need:'≥50%',actual:'97%',ok:true}].map(g=>(
+            <div key={g.label} className={`rounded-xl border p-4 ${g.ok?'bg-green-50 border-green-200':'bg-amber-50 border-amber-200'}`}>
+              <div className="text-xs font-semibold text-gray-500 mb-1">{g.label}</div>
+              <div className="flex items-baseline gap-2 mb-1">
+                <span className={`text-2xl font-bold ${g.ok?'text-green-700':'text-amber-700'}`}>{g.actual}</span>
+                <span className="text-xs text-gray-500">needed: {g.need}</span>
+              </div>
+              <div className={`text-xs font-medium ${g.ok?'text-green-600':'text-amber-600'}`}>
+                {g.ok?'✅ Gate cleared':'⚠️ Below 90% — partial multiplier applies'}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 flex items-center justify-between">
+          <span className="text-sm text-amber-800">Current gate multiplier: <strong>0.60×</strong></span>
+          <span className="text-sm text-amber-700 font-semibold">Hit 90% inspections → unlock full incentive 💪</span>
+        </div>
+      </div>
+
+      {/* Summary */}
+      <div className="grid grid-cols-3 gap-4">
+        <div className="bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl p-5 text-white">
+          <div className="text-xs font-medium opacity-80 mb-1">Current Earned</div>
+          <div className="text-3xl font-bold">₹5,944</div>
+          <div className="text-xs opacity-70 mt-1">Base ₹4,794 + Booster ₹1,150</div>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-5">
+          <div className="text-xs text-gray-500 mb-1">Projected Month-end</div>
+          <div className="text-3xl font-bold text-gray-800">₹9,200</div>
+          <div className="text-xs text-orange-500 mt-1">At current pace</div>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-5">
+          <div className="text-xs text-gray-500 mb-1">If gate = 100%</div>
+          <div className="text-3xl font-bold text-green-600">₹14,500</div>
+          <div className="text-xs text-green-500 mt-1">🎯 Hit inspection target!</div>
+        </div>
+      </div>
+
+      {/* KPI table */}
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-gray-100"><h3 className="font-semibold text-gray-800">KPI Breakdown</h3></div>
+        <table className="w-full text-sm">
+          <thead><tr className="bg-gray-50 border-b border-gray-100">
+            {['KPI','Type','Target','Actual','Achievement','Earned (pre-gate)'].map(h=>(
+              <th key={h} className="px-4 py-2.5 text-left text-xs font-semibold text-gray-500">{h}</th>
+            ))}</tr></thead>
+          <tbody className="divide-y divide-gray-50">
+            {kpiRows.map(k=>(
+              <tr key={k.label} className="hover:bg-gray-50">
+                <td className="px-4 py-3 font-medium text-gray-800">{k.label}</td>
+                <td className="px-4 py-3"><Badge type={k.type}/></td>
+                <td className="px-4 py-3 text-gray-500">{k.target!=null?`${k.target} ${k.unit}`:'—'}</td>
+                <td className="px-4 py-3 font-semibold text-gray-800">{k.actual} {k.unit}</td>
+                <td className="px-4 py-3">
+                  {k.ach!=null
+                    ? <div className="flex items-center gap-2">
+                        <div className="w-16 h-1.5 bg-gray-100 rounded-full overflow-hidden"><div className={`h-full rounded-full ${achColor(k.ach)}`} style={{width:barW(k.ach)}}/></div>
+                        <span className={`text-xs font-semibold ${k.ach>=100?'text-green-600':k.ach>=75?'text-orange-500':'text-red-500'}`}>{k.ach}%</span>
+                      </div>
+                    : <span className="text-gray-300 text-xs">—</span>}
+                </td>
+                <td className="px-4 py-3">
+                  {k.earned!=null
+                    ? <span className={`font-semibold ${k.earned<0?'text-red-500':'text-gray-800'}`}>
+                        {k.earned<0?`−₹${Math.abs(k.earned).toLocaleString()}`:k.earned>0?`₹${k.earned.toLocaleString()}`:'—'}
+                      </span>
+                    : <span className="text-gray-300 text-xs">—</span>}
+                </td>
+              </tr>
+            ))}
+            <tr className="bg-orange-50 font-semibold">
+              <td className="px-4 py-3 text-orange-800" colSpan={5}>Base Incentive × Gate Multiplier (0.60)</td>
+              <td className="px-4 py-3 text-orange-700 font-bold text-base">₹4,794</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* Booster */}
+      <div className="bg-gradient-to-r from-purple-50 to-orange-50 rounded-xl border border-purple-200 p-5">
+        <h3 className="font-semibold text-gray-800 mb-3">⚡ Booster Earnings — May 10 Day Spot</h3>
+        <div className="flex items-center justify-between bg-white rounded-lg border border-purple-100 px-4 py-3">
+          <div><div className="font-medium text-gray-800">Day + Night stacked</div><div className="text-xs text-gray-400">6 day inspections (₹750) + 2 night inspections (₹400)</div></div>
+          <div className="text-right"><div className="font-bold text-purple-700 text-lg">₹1,150</div></div>
+        </div>
+      </div>
+
+      {/* Dispute */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-semibold text-gray-800">⚠️ Raise a Dispute</h3>
+          <span className="text-xs text-gray-400">Window: 2nd–15th Jun 2026</span>
+        </div>
+        {submitted
+          ? <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-sm text-green-700">✅ Dispute raised! Your CJM will review within 3 days. You'll be notified via email.</div>
+          : showDispute
+          ? <div className="space-y-3">
+              <div><div className="text-xs font-semibold text-gray-500 mb-1">WHICH KPI?</div>
+                <select value={dKpi} onChange={e=>setDKpi(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                  <option value="">Select KPI…</option>
+                  {kpiRows.map(k=><option key={k.label}>{k.label}</option>)}
+                  <option>Booster payout</option>
+                </select>
+              </div>
+              <div><div className="text-xs font-semibold text-gray-500 mb-1">DESCRIBE THE ISSUE</div>
+                <textarea value={dDesc} onChange={e=>setDDesc(e.target.value)} rows={3}
+                  placeholder="e.g. System shows 58% CHR attach but my records show 63%. 3 CHR inspections not captured."
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none resize-none"/>
+              </div>
+              <div className="border-2 border-dashed border-gray-200 rounded-lg p-3 text-center text-xs text-gray-400 cursor-pointer hover:border-orange-300 hover:text-orange-400">📎 Attach evidence (optional)</div>
+              <div className="flex gap-2">
+                <button onClick={()=>setShowDispute(false)} className="px-4 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50">Cancel</button>
+                <button onClick={()=>setSubmitted(true)} disabled={!dKpi||!dDesc}
+                  className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600 disabled:opacity-40 disabled:cursor-not-allowed">Submit Dispute</button>
+              </div>
+            </div>
+          : <button onClick={()=>setShowDispute(true)} className="w-full border-2 border-dashed border-gray-200 rounded-xl py-4 text-sm text-gray-400 hover:border-orange-300 hover:text-orange-500 transition-colors">
+              + Raise a dispute on any KPI or payout
+            </button>
+        }
+      </div>
+    </div>
+  );
+}
+
+/* DISPUTES */
+function Disputes({ role }) {
+  const [disputes, setDisputes] = useState(INIT_DISPUTES);
+  const [expanded, setExpanded] = useState(null);
+  const [notes, setNotes] = useState({});
+
+  const act = (id, action) => {
+    setDisputes(p=>p.map(d=>d.id===id?{...d,
+      status: action==='approve'?'resolved':action==='escalate'?'pending_central':d.status,
+      resolution: action==='approve'?(notes[id]||'Correction applied.'):d.resolution
+    }:d));
+  };
+
+  const statusCls = { pending_cjm:'bg-yellow-100 text-yellow-700', pending_central:'bg-orange-100 text-orange-700', resolved:'bg-green-100 text-green-700' };
+  const statusLabel = { pending_cjm:'⏳ Awaiting CJM', pending_central:'⬆️ Escalated to Central', resolved:'✅ Resolved' };
+
+  const open = disputes.filter(d=>d.status!=='resolved');
+  const closed = disputes.filter(d=>d.status==='resolved');
+
+  return (
+    <div className="space-y-6">
+      <div><h2 className="text-xl font-bold text-gray-800">Dispute Management</h2>
+        <p className="text-sm text-gray-500">Window: 2nd–15th Jun 2026 · {open.length} open</p></div>
+      {[['Open',open],['Resolved',closed]].map(([label,list])=> list.length>0 && (
+        <div key={label}>
+          <h3 className="text-xs font-bold text-gray-400 mb-3">{label.toUpperCase()} — {list.length}</h3>
+          <div className="space-y-3">
+            {list.map(d=>(
+              <div key={d.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                <div className="px-5 py-4 flex items-start gap-4 cursor-pointer select-none" onClick={()=>setExpanded(expanded===d.id?null:d.id)}>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <span className="font-semibold text-gray-800">{d.cj_name}</span>
+                      <span className="text-xs text-gray-400">({d.cj})</span>
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusCls[d.status]}`}>{statusLabel[d.status]}</span>
+                    </div>
+                    <div className="text-sm text-gray-500">KPI: <strong>{d.kpi}</strong> · {d.month} · Raised: {d.raised}</div>
+                  </div>
+                  <span className="text-gray-400 text-sm">{expanded===d.id?'▲':'▼'}</span>
+                </div>
+                {expanded===d.id && (
+                  <div className="border-t border-gray-100 px-5 py-4 bg-gray-50 space-y-3">
+                    <div className="bg-white rounded-lg border border-gray-200 p-3">
+                      <div className="text-xs font-semibold text-gray-400 mb-1">CJ's Issue</div>
+                      <p className="text-sm text-gray-700">{d.issue}</p>
+                    </div>
+                    {d.resolution && <div className="bg-green-50 border border-green-200 rounded-lg p-3"><div className="text-xs font-semibold text-green-600 mb-1">Resolution</div><p className="text-sm text-green-800">{d.resolution}</p></div>}
+                    {d.status!=='resolved' && (role==='cjm'||role==='central_manager') && (
+                      <div className="space-y-2">
+                        <textarea rows={2} value={notes[d.id]||''} onChange={e=>setNotes(n=>({...n,[d.id]:e.target.value}))}
+                          placeholder="Resolution notes…" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none resize-none"/>
+                        <div className="flex gap-2">
+                          <button onClick={()=>act(d.id,'approve')} className="px-4 py-2 bg-green-500 text-white rounded-lg text-sm font-medium hover:bg-green-600">✅ Approve & Apply</button>
+                          {role==='cjm'&&d.status==='pending_cjm'&&<button onClick={()=>act(d.id,'escalate')} className="px-4 py-2 border border-orange-300 text-orange-600 rounded-lg text-sm hover:bg-orange-50">⬆️ Escalate to Central</button>}
+                          <button className="px-4 py-2 border border-red-200 text-red-500 rounded-lg text-sm hover:bg-red-50">✗ Reject</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* VERIFICATION */
+function Verification() {
+  const [rows, setRows] = useState(PAYOUTS);
+  const approve = code => setRows(p=>p.map(r=>r.emp_code===code?{...r,status:'approved'}:r));
+  const approveAll = () => setRows(p=>p.map(r=>({...r,status:'approved'})));
+  const total = rows.reduce((s,r)=>s+r.final,0);
+  const approved = rows.filter(r=>r.status==='approved').length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-xl font-bold text-gray-800">Month-end Verification</h2>
+          <p className="text-sm text-gray-500">May 2026 · Review all payouts before payroll (deadline: 15th Jun)</p></div>
+        <div className="flex gap-2">
+          <button className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50">📥 Export CSV</button>
+          <button onClick={approveAll} className={`px-4 py-2 rounded-lg text-sm font-medium ${approved===rows.length?'bg-green-500 text-white':'bg-orange-500 text-white hover:bg-orange-600'}`}>
+            {approved===rows.length?'✅ All Approved':'Approve All & Push to Payroll'}
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-4 gap-4">
+        {[['Total CJs',rows.length,'blue'],['Approved',approved,'green'],['Flagged',rows.filter(r=>r.status==='flagged').length,'red'],['Total Pool','₹'+total.toLocaleString(),'orange']].map(([l,v,c])=>(
+          <div key={l} className={`rounded-xl border p-4 ${c==='blue'?'bg-blue-50 border-blue-200':c==='green'?'bg-green-50 border-green-200':c==='red'?'bg-red-50 border-red-200':'bg-orange-50 border-orange-200'}`}>
+            <div className="text-xs text-gray-500 mb-1">{l}</div>
+            <div className={`text-2xl font-bold ${c==='blue'?'text-blue-700':c==='green'?'text-green-700':c==='red'?'text-red-700':'text-orange-700'}`}>{v}</div>
+          </div>
+        ))}
+      </div>
+      <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="bg-gray-50 border-b border-gray-200">
+            {['CJ','Vertical','Base Pay','Booster','Penalty','Final','Status','Action'].map(h=>(
+              <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500">{h}</th>
+            ))}</tr></thead>
+          <tbody className="divide-y divide-gray-50">
+            {rows.map(r=>(
+              <tr key={r.emp_code} className={`hover:bg-gray-50 ${r.status==='flagged'?'bg-red-50':''}`}>
+                <td className="px-4 py-3"><div className="font-medium text-gray-800">{r.name}</div><div className="text-xs text-gray-400">{r.emp_code}</div></td>
+                <td className="px-4 py-3"><VBadge v={r.vertical}/></td>
+                <td className="px-4 py-3 text-gray-700">₹{r.base.toLocaleString()}</td>
+                <td className="px-4 py-3 text-purple-600">+₹{r.booster.toLocaleString()}</td>
+                <td className="px-4 py-3 text-red-500">{r.penalty>0?`−₹${r.penalty.toLocaleString()}`:'—'}</td>
+                <td className="px-4 py-3 font-bold text-gray-900">₹{r.final.toLocaleString()}</td>
+                <td className="px-4 py-3">
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${r.status==='approved'?'bg-green-100 text-green-700':r.status==='flagged'?'bg-red-100 text-red-600':'bg-gray-100 text-gray-500'}`}>
+                    {r.status==='flagged'?`⚠️ ${r.flag}`:r.status}
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  {r.status!=='approved'
+                    ? <button onClick={()=>approve(r.emp_code)} className="px-3 py-1.5 bg-green-500 text-white rounded-lg text-xs font-medium hover:bg-green-600">Approve</button>
+                    : <span className="text-green-500 text-xs">✅</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* PAYROLL */
+function Payroll() {
+  return (
+    <div className="space-y-6">
+      <div><h2 className="text-xl font-bold text-gray-800">Payroll Export</h2>
+        <p className="text-sm text-gray-500">May 2026 · Locked after 15th Jun · Immutable audit record</p></div>
+      <div className="bg-green-50 border border-green-200 rounded-xl p-8 text-center">
+        <div className="text-5xl mb-3">📤</div>
+        <h3 className="font-semibold text-green-800 mb-1">Ready for Export</h3>
+        <p className="text-sm text-green-700 mb-5">7 CJs · Total payout: ₹37,944 · All approved</p>
+        <div className="flex justify-center gap-3">
+          <button className="px-5 py-2.5 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700">📥 Download CSV</button>
+          <button className="px-5 py-2.5 border border-green-300 text-green-700 rounded-lg text-sm hover:bg-green-100">🔒 Lock & Archive</button>
+        </div>
+      </div>
+      <div className="bg-white rounded-xl border border-gray-200 p-5">
+        <h3 className="font-semibold text-gray-700 text-sm mb-3">Export columns</h3>
+        <div className="flex flex-wrap gap-2">
+          {['emp_code','name','vertical','city','cjm_name','base_incentive','booster_pay','penalties','final_incentive','status','month','approved_by','approved_at'].map(col=>(
+            <span key={col} className="px-2 py-1 bg-gray-100 text-gray-600 rounded text-xs font-mono">{col}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── LAYOUT ─────────────────────────────────────────────────────────── */
+function App() {
+  const [role, setRole] = useState('central_manager');
+  const [activeView, setActiveView] = useState('dashboard');
+  const [cjs] = useState(INIT_CJS);
+  const nav = NAV[role] || [];
+  const currentRole = ROLES.find(r=>r.id===role);
+
+  const switchRole = r => { setRole(r); setActiveView(NAV[r][0].id); };
+
+  const renderView = () => {
+    switch(activeView) {
+      case 'dashboard':  return <Dashboard cjs={cjs}/>;
+      case 'targets':    return <TargetSetting cjs={cjs}/>;
+      case 'kpi_policy': return <KPIPolicy/>;
+      case 'boosters':   return <BoosterPrograms/>;
+      case 'manpower':   return <ManpowerTagging/>;
+      case 't7config':   return <T7Config/>;
+      case 'verify':     return <Verification/>;
+      case 'disputes':   return <Disputes role={role}/>;
+      case 'payroll':    return <Payroll/>;
+      case 'cj_dash':    return <CJDashboard/>;
+      default:           return <Dashboard cjs={cjs}/>;
+    }
+  };
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-gray-50">
+      {/* Sidebar */}
+      <aside className="flex flex-col bg-gray-900 text-white w-56 shrink-0">
+        <div className="flex items-center gap-3 px-4 py-4 border-b border-gray-700">
+          <div className="w-8 h-8 bg-orange-500 rounded-lg flex items-center justify-center font-bold text-sm shrink-0">C</div>
+          <div><div className="font-semibold text-sm">Cars24</div><div className="text-gray-400 text-xs">CJ Incentive Panel</div></div>
+        </div>
+        <nav className="flex-1 px-2 py-4 space-y-0.5 overflow-y-auto">
+          {nav.map(item=>(
+            <button key={item.id} onClick={()=>setActiveView(item.id)}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-left
+                ${activeView===item.id?'bg-orange-500 text-white':'text-gray-300 hover:bg-gray-800 hover:text-white'}`}>
+              <span className="shrink-0">{item.icon}</span><span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="p-4 border-t border-gray-700">
+          <div className="text-xs text-gray-400 mb-1">Logged in as</div>
+          <div className="text-sm font-medium">{currentRole?.icon} {currentRole?.label}</div>
+        </div>
+      </aside>
+
+      {/* Main */}
+      <div className="flex flex-col flex-1 overflow-hidden">
+        <header className="bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-4 shrink-0">
+          <div className="flex-1">
+            <h1 className="text-base font-semibold text-gray-800">CJ Incentive Management</h1>
+            <p className="text-xs text-gray-400">May 2026 · Target lock: 5th Jun · Payroll deadline: 15th Jun</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-gray-400">View as:</span>
+            {ROLES.map(r=>(
+              <button key={r.id} onClick={()=>switchRole(r.id)}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors
+                  ${role===r.id?'bg-orange-500 text-white':'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+                {r.icon} {r.label}
+              </button>
+            ))}
+          </div>
+        </header>
+        <main className="flex-1 overflow-auto p-6">{renderView()}</main>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
